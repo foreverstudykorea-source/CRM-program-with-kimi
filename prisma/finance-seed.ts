@@ -11,7 +11,8 @@ async function main() {
   await prisma.course.updateMany({ where: { name: "Standard" }, data: { monthlyPrice: 690_000 } });
   await prisma.course.updateMany({ where: { name: "Individual" }, data: { monthlyPrice: 690_000 } });
 
-  const finance = await prisma.user.findUniqueOrThrow({ where: { phone: "+998901112234" }, select: { id: true } });
+  // Any finance account works as the recorder; phones change, the role does not.
+  const finance = await prisma.user.findFirstOrThrow({ where: { role: "FINANCE" }, orderBy: { createdAt: "asc" }, select: { id: true } });
   const now = new Date();
   const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
   const members = await prisma.groupStudent.findMany({

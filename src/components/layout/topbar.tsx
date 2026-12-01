@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { ArrowLeft, Bell, ChevronRight, LoaderCircle, LogOut, Menu, Search } from "lucide-react";
 import type { AuthUser } from "@/features/auth/types";
 import { logoutAction } from "@/features/auth/actions";
+import { clearTabLogin } from "@/features/auth/tab-session";
 import { getPageTitle, roleLabels } from "@/components/layout/navigation";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -55,7 +56,7 @@ export function Topbar({ user, unreadCount = 0, onMenuClick, onSearchClick }: { 
           <DropdownMenuContent align="end" className="w-64">
             <DropdownMenuLabel className="p-3"><span className="block text-sm font-semibold text-foreground">{user.fullName}</span><span className="mt-1 block text-xs font-normal">{formatPhone(user.phone)}</span></DropdownMenuLabel>
             <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" disabled={isLoggingOut} onSelect={(event) => { event.preventDefault(); startLogout(async () => { await logoutAction(); }); }}>
+            <DropdownMenuItem variant="destructive" disabled={isLoggingOut} onSelect={(event) => { event.preventDefault(); startLogout(async () => { clearTabLogin(); await logoutAction(); }); }}>
               {isLoggingOut ? <LoaderCircle className="animate-spin" /> : <LogOut />}{isLoggingOut ? t("Chiqilmoqda...") : t("Tizimdan chiqish")}
             </DropdownMenuItem>
           </DropdownMenuContent>

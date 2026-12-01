@@ -5,7 +5,7 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import type { Role } from "@/generated/prisma/enums";
-import { SESSION_COOKIE, SESSION_DURATION_SECONDS } from "@/lib/constants";
+import { SESSION_COOKIE, SESSION_DURATION_SECONDS, SESSION_IDLE_MINUTES } from "@/lib/constants";
 import { db } from "@/lib/db";
 import type { AuthUser } from "@/features/auth/types";
 
@@ -13,13 +13,13 @@ function hashToken(token: string) {
   return createHash("sha256").update(token).digest("hex");
 }
 
-function cookieOptions(expires: Date) {
+function cookieOptions() {
+  // No Expires/Max-Age: a browser-session cookie, so closing the browser logs everyone out.
   return {
     httpOnly: true,
     secure: process.env.ALLOW_INSECURE_LOCAL_COOKIES === "true" ? false : process.env.NODE_ENV === "production",
     sameSite: "lax" as const,
     path: "/",
-    expires,
   };
 }
 
@@ -32,11 +32,11 @@ export async function createSession(userId: string) {
       where: { OR: [{ expiresAt: { lte: new Date() } }, { userId, createdAt: { lt: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000) } }] },
     }),
     db.session.create({
-      data: { userId, tokenHash: hashToken(token), expiresAt },
+      data: { userId, tokenHash: hashToken(token), expiresAt, lastUsedAt: new Date() },
     }),
   ]);
 
-  (await cookies()).set(SESSION_COOKIE, token, cookieOptions(expiresAt));
+  (await cookies()).set(SESSION_COOKIE, token, cookieOptions());
 }
 
 export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
@@ -44,42 +44,27 @@ export const getCurrentUser = cache(async (): Promise<AuthUser | null> => {
   if (!token) return null;
 
   try {
-    const [session] = await db.$queryRaw<(AuthUser & { sessionId: string })[]>`
-      SELECT
-        u.id,
-        u."fullName",
-        u.phone,
-        u.role,
-        u."isActive",
-        u."avatarUrl",
-        u."jobTitle",
-        s.id AS "sessionId"
-      FROM "Session" s
-      JOIN "User" u ON u.id = s."userId"
-      WHERE s."tokenHash" = ${hashToken(token)}
-        AND s."expiresAt" > CURRENT_TIMESTAMP
-        AND u."isActive" = TRUE
-      LIMIT 1
-    `;
+    // Compare times in JS, not with SQL CURRENT_TIMESTAMP: the stored values are written by
+    // Prisma from JS Dates, and a database server in another time zone would skew the check.
+    const session = await db.session.findUnique({
+      where: { tokenHash: hashToken(token) },
+      select: {
+        id: true,
+        expiresAt: true,
+        lastUsedAt: true,
+        user: { select: { id: true, fullName: true, phone: true, role: true, isActive: true, avatarUrl: true, jobTitle: true } },
+      },
+    });
 
-    if (!session) return null;
+    const now = Date.now();
+    if (!session || !session.user.isActive || session.expiresAt.getTime() <= now) return null;
+    if (now - session.lastUsedAt.getTime() > SESSION_IDLE_MINUTES * 60 * 1000) return null;
 
-    await db.$executeRaw`
-      UPDATE "Session"
-      SET "lastUsedAt" = CURRENT_TIMESTAMP
-      WHERE id = ${session.sessionId}
-        AND "lastUsedAt" < CURRENT_TIMESTAMP - INTERVAL '15 minutes'
-    `;
+    if (now - session.lastUsedAt.getTime() > 2 * 60 * 1000) {
+      await db.session.update({ where: { id: session.id }, data: { lastUsedAt: new Date(now) } });
+    }
 
-    return {
-      id: session.id,
-      fullName: session.fullName,
-      phone: session.phone,
-      role: session.role,
-      isActive: session.isActive,
-      avatarUrl: session.avatarUrl,
-      jobTitle: session.jobTitle,
-    };
+    return session.user;
   } catch (error) {
     if ((error as { code?: string }).code === "ECONNREFUSED") {
       console.error("Database is unavailable during session lookup.");
@@ -110,7 +95,8 @@ export async function destroySession() {
   }
 
   cookieStore.set(SESSION_COOKIE, "", {
-    ...cookieOptions(new Date(0)),
+    ...cookieOptions(),
+    expires: new Date(0),
     maxAge: 0,
   });
 }

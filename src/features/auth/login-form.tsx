@@ -6,6 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { CircleAlert, Eye, EyeOff, LoaderCircle, LockKeyhole, Phone } from "lucide-react";
 import { loginAction } from "@/features/auth/actions";
 import { loginSchema, type LoginFormValues } from "@/features/auth/schemas";
+import { markTabLoggedIn } from "@/features/auth/tab-session";
 import { formatPhoneInput } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,6 +21,8 @@ export function LoginForm({ nextPath }: { nextPath?: string }) {
   });
 
   async function onSubmit(values: LoginFormValues) {
+    // Set before the call: a successful login redirects and never returns here.
+    markTabLoggedIn();
     const result = await loginAction(values, nextPath);
     if (result?.error) {
       form.setError("root.server", { message: result.error });
