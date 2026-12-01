@@ -2,10 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { requireRole } from "@/features/auth/session";
-import { chargeSchema, monthSchema, paymentSchema } from "@/features/finance/schemas";
+import { chargeSchema, monthSchema, paymentCancelSchema, paymentCorrectionSchema, paymentSchema } from "@/features/finance/schemas";
 import { getChargeOutstanding, monthDate } from "@/features/finance/queries";
+import { getTashkentDateValue } from "@/lib/date-time";
 import { formatMoney } from "@/lib/format";
 import { db } from "@/lib/db";
+import type { Prisma } from "@/generated/prisma/client";
 
 export type FinanceActionResult = { error?: string; success?: boolean; paymentId?: string };
 
@@ -95,6 +97,86 @@ export async function recordPayment(input: unknown): Promise<FinanceActionResult
   } catch (error) {
     console.error("Could not record payment", error);
     return { error: "To‘lovni saqlashda xatolik yuz berdi. Qayta urinib ko‘ring." };
+  }
+}
+
+type Transaction = Prisma.TransactionClient;
+
+/** Re-derives a charge's PAID/PARTIAL/UNPAID status from the payments still attached to it. */
+async function refreshChargeStatus(transaction: Transaction, chargeId: string) {
+  const charge = await transaction.charge.findUnique({ where: { id: chargeId }, select: { amount: true, discount: true, payments: { select: { amount: true } } } });
+  if (!charge) return;
+  const paid = charge.payments.reduce((total, payment) => total + payment.amount, 0);
+  const status = paid >= charge.amount - charge.discount ? "PAID" : paid > 0 ? "PARTIAL" : "UNPAID";
+  await transaction.charge.update({ where: { id: chargeId }, data: { status } });
+}
+
+function paymentSnapshot(payment: { studentId: string; chargeId: string | null; amount: number; method: string; paidAt: Date; note: string | null }) {
+  return { studentId: payment.studentId, chargeId: payment.chargeId, amount: payment.amount, method: payment.method, paidAt: payment.paidAt.toISOString(), note: payment.note };
+}
+
+function revalidateFinance() {
+  revalidatePath("/payments");
+  revalidatePath("/finance");
+  revalidatePath("/debtors");
+  revalidatePath("/reports");
+}
+
+/** Fixes a payment entered by mistake: wrong student/month, amount, method, date or note. */
+export async function correctPayment(paymentId: string, input: unknown): Promise<FinanceActionResult> {
+  const user = await requireRole("FINANCE");
+  const parsed = paymentCorrectionSchema.safeParse(input);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Ma’lumotlarni tekshiring." };
+
+  try {
+    const data = parsed.data;
+    const payment = await db.payment.findUnique({ where: { id: paymentId } });
+    if (!payment) return { error: "To‘lov topilmadi." };
+    const target = await db.charge.findUnique({ where: { id: data.chargeId }, include: { payments: { where: { id: { not: paymentId } } } } });
+    if (!target) return { error: "Oylik hisob topilmadi." };
+    const outstanding = getChargeOutstanding(target);
+    if (data.amount > outstanding) return { error: `To‘lov tanlangan hisob qoldig‘idan katta. Qoldiq: ${formatMoney(outstanding)}.` };
+
+    await db.$transaction(async (transaction) => {
+      const updated = await transaction.payment.update({
+        where: { id: paymentId },
+        data: { studentId: target.studentId, chargeId: target.id, amount: data.amount, method: data.method, paidAt: getTashkentDateValue(payment.paidAt) === data.paidAt ? payment.paidAt : new Date(`${data.paidAt}T12:00:00.000Z`), note: data.note || null },
+      });
+      if (payment.chargeId && payment.chargeId !== target.id) await refreshChargeStatus(transaction, payment.chargeId);
+      await refreshChargeStatus(transaction, target.id);
+      await transaction.auditLog.create({
+        data: { userId: user.id, action: "PAYMENT_CORRECT", entity: "Payment", entityId: paymentId, meta: { reason: data.reason, before: paymentSnapshot(payment), after: paymentSnapshot(updated) } },
+      });
+    });
+    revalidateFinance();
+    return { success: true, paymentId };
+  } catch (error) {
+    console.error("Could not correct payment", error);
+    return { error: "To‘lovni tuzatishda xatolik yuz berdi." };
+  }
+}
+
+/** Removes a payment recorded by mistake; the charge goes back to unpaid/partial. The audit log keeps a full copy. */
+export async function cancelPayment(paymentId: string, input: unknown): Promise<FinanceActionResult> {
+  const user = await requireRole("FINANCE");
+  const parsed = paymentCancelSchema.safeParse(input);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Sababni yozing." };
+
+  try {
+    const payment = await db.payment.findUnique({ where: { id: paymentId } });
+    if (!payment) return { error: "To‘lov topilmadi." };
+    await db.$transaction(async (transaction) => {
+      await transaction.payment.delete({ where: { id: paymentId } });
+      if (payment.chargeId) await refreshChargeStatus(transaction, payment.chargeId);
+      await transaction.auditLog.create({
+        data: { userId: user.id, action: "PAYMENT_CANCEL", entity: "Payment", entityId: paymentId, meta: { reason: parsed.data.reason, before: paymentSnapshot(payment) } },
+      });
+    });
+    revalidateFinance();
+    return { success: true };
+  } catch (error) {
+    console.error("Could not cancel payment", error);
+    return { error: "To‘lovni bekor qilishda xatolik yuz berdi." };
   }
 }
 

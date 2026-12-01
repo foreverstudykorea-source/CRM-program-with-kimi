@@ -6,6 +6,8 @@ import { getChargeOutstanding, getMonthValue } from "@/features/finance/queries"
 import { ChargeStatusBadge } from "@/features/finance/charge-status-badge";
 import { ChargeEditForm } from "@/features/finance/charge-edit-form";
 import { PaymentForm } from "@/features/finance/payment-form";
+import { PaymentCorrectionDialog, type CorrectionChargeOption } from "@/features/finance/payment-correction-dialog";
+import { getTashkentDateValue } from "@/lib/date-time";
 import { GenerateChargesForm } from "@/features/finance/generate-charges-form";
 import { paymentMethodLabels, formatMonth } from "@/features/finance/labels";
 import { db } from "@/lib/db";
@@ -34,8 +36,8 @@ export default async function PaymentsPage() {
     db.payment.findMany({
       where: isStudent ? { studentId: user.id } : {},
       include: { student: { select: { fullName: true } }, charge: { select: { month: true, group: { select: { name: true } } } }, receivedBy: { select: { fullName: true } } },
-      orderBy: { paidAt: "desc" },
-      take: 10,
+      orderBy: [{ paidAt: "desc" }, { createdAt: "desc" }],
+      take: isFinance ? 50 : 10,
     }),
   ]);
   const chargeOptions = charges.filter((charge) => getChargeOutstanding(charge) > 0).map((charge) => ({
@@ -46,6 +48,14 @@ export default async function PaymentsPage() {
     month: formatMonth(charge.month),
     outstanding: getChargeOutstanding(charge),
   }));
+  const correctionCharges: CorrectionChargeOption[] = isFinance ? charges.map((charge) => ({
+    id: charge.id,
+    studentId: charge.studentId,
+    studentName: charge.student.fullName,
+    groupName: charge.group.name,
+    month: formatMonth(charge.month),
+    outstanding: getChargeOutstanding(charge),
+  })) : [];
   const currentCharges = charges.filter((charge) => charge.month.toISOString().slice(0, 7) === month);
   const expected = currentCharges.reduce((total, charge) => total + charge.amount - charge.discount, 0);
   const paid = currentCharges.reduce((total, charge) => total + charge.payments.reduce((sum, payment) => sum + payment.amount, 0), 0);
@@ -71,8 +81,8 @@ export default async function PaymentsPage() {
       </section>
 
       <section className="overflow-hidden rounded-xl border border-border bg-card">
-        <div className="border-b border-border p-4"><h2 className="text-base font-semibold">So‘nggi to‘lovlar</h2></div>
-        {recentPayments.length ? <div className="divide-y divide-border">{recentPayments.map((payment) => <div key={payment.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-medium">{payment.student.fullName}</p><p className="mt-1 text-xs text-muted-foreground">{paymentMethodLabels[payment.method]} · {formatDate(payment.paidAt)} · {payment.receivedBy.fullName}</p><p className="mt-1 text-xs text-muted-foreground">{payment.charge?.group.name} {payment.note ? `· ${payment.note}` : ""}</p></div><div className="flex items-center gap-3"><span className="font-semibold tabular-nums">{formatMoney(payment.amount)}</span><Button asChild size="sm" variant="outline"><Link href={`/payments/${payment.id}/receipt`}>Kvitansiya</Link></Button></div></div>)}</div> : <div className="p-8 text-center text-sm text-muted-foreground">Hozircha to‘lovlar yo‘q.</div>}
+        <div className="border-b border-border p-4"><h2 className="text-base font-semibold">So‘nggi to‘lovlar</h2>{isFinance && <p className="mt-1 text-xs text-muted-foreground">Xato kiritilgan to‘lovni «Tuzatish» orqali boshqa o‘quvchiga o‘tkazing yoki bekor qiling.</p>}</div>
+        {recentPayments.length ? <div className="divide-y divide-border">{recentPayments.map((payment) => <div key={payment.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"><div><p className="text-sm font-medium">{payment.student.fullName}</p><p className="mt-1 text-xs text-muted-foreground">{paymentMethodLabels[payment.method]} · {formatDate(payment.paidAt)} · {payment.receivedBy.fullName}</p><p className="mt-1 text-xs text-muted-foreground">{payment.charge?.group.name} {payment.note ? `· ${payment.note}` : ""}</p></div><div className="flex items-center gap-3"><span className="font-semibold tabular-nums">{formatMoney(payment.amount)}</span>{isFinance && <PaymentCorrectionDialog charges={correctionCharges} payment={{ id: payment.id, studentId: payment.studentId, studentName: payment.student.fullName, chargeId: payment.chargeId, amount: payment.amount, method: payment.method, paidAt: getTashkentDateValue(payment.paidAt), note: payment.note }} />}<Button asChild size="sm" variant="outline"><Link href={`/payments/${payment.id}/receipt`}>Kvitansiya</Link></Button></div></div>)}</div> : <div className="p-8 text-center text-sm text-muted-foreground">Hozircha to‘lovlar yo‘q.</div>}
       </section>
     </div>
   );
