@@ -12,6 +12,16 @@ enum Role {
   TEACHER
   ADMIN
   FINANCE
+  OPERATOR
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  TRIAL_BOOKED
+  TRIAL_DONE
+  ENROLLED
+  LOST
 }
 
 enum GroupStatus {
@@ -71,55 +81,56 @@ enum StudentPaymentStatus {
 }
 
 model User {
-  id                 String         @id @default(cuid())
-  fullName           String
-  phone              String         @unique
-  passwordHash       String
-  role               Role
-  isActive           Boolean        @default(true)
-  avatarUrl          String?
-  jobTitle           String?
-  createdAt          DateTime       @default(now()) @db.Timestamptz(6)
-  updatedAt          DateTime       @updatedAt @db.Timestamptz(6)
-  teachingGroups     Group[]
-  groupMemberships   GroupStudent[]
-  attendance         Attendance[]
-  markedAttendance   Attendance[]   @relation("AttendanceMarkedBy")
-  homework           Homework[]
-  sentMessages       Message[]      @relation("MessageSender")
-  receivedMessages   Message[]      @relation("MessageRecipient")
-  charges            Charge[]
-  payments           Payment[]
-  receivedPayments   Payment[]      @relation("PaymentReceivedBy")
-  auditLogs          AuditLog[]
-  sessions           Session[]
-  studentProfile     StudentProfile?
-  supportSignups     SupportSignup[]
+  id               String          @id @default(cuid())
+  fullName         String
+  phone            String          @unique
+  passwordHash     String
+  role             Role
+  isActive         Boolean         @default(true)
+  avatarUrl        String?
+  jobTitle         String?
+  createdAt        DateTime        @default(now()) @db.Timestamptz(6)
+  updatedAt        DateTime        @updatedAt @db.Timestamptz(6)
+  teachingGroups   Group[]
+  groupMemberships GroupStudent[]
+  attendance       Attendance[]
+  markedAttendance Attendance[]    @relation("AttendanceMarkedBy")
+  homework         Homework[]
+  sentMessages     Message[]       @relation("MessageSender")
+  receivedMessages Message[]       @relation("MessageRecipient")
+  charges          Charge[]
+  payments         Payment[]
+  receivedPayments Payment[]       @relation("PaymentReceivedBy")
+  auditLogs        AuditLog[]
+  sessions         Session[]
+  studentProfile   StudentProfile?
+  supportSignups   SupportSignup[]
+  createdLeads     Lead[]          @relation("LeadCreatedBy")
 
   @@index([role, isActive])
   @@index([fullName])
 }
 
 model StudentProfile {
-  id             String               @id @default(cuid())
-  userId         String               @unique
-  sourceRow      Int?                 @unique
-  status         StudentStatus        @default(PROSPECT)
-  courseType     String?
-  teacherName    String?
-  scheduleText   String?
-  timeText       String?
-  trialDate      DateTime?            @db.Date
-  startDate      DateTime?            @db.Date
-  startDateText  String?
-  paymentStatus  StudentPaymentStatus @default(UNKNOWN)
-  paymentTiming  String?
-  debtAmount     Int?
-  salesManager   String?
-  notes          String?              @db.Text
-  createdAt      DateTime             @default(now()) @db.Timestamptz(6)
-  updatedAt      DateTime             @updatedAt @db.Timestamptz(6)
-  user           User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id            String               @id @default(cuid())
+  userId        String               @unique
+  sourceRow     Int?                 @unique
+  status        StudentStatus        @default(PROSPECT)
+  courseType    String?
+  teacherName   String?
+  scheduleText  String?
+  timeText      String?
+  trialDate     DateTime?            @db.Date
+  startDate     DateTime?            @db.Date
+  startDateText String?
+  paymentStatus StudentPaymentStatus @default(UNKNOWN)
+  paymentTiming String?
+  debtAmount    Int?
+  salesManager  String?
+  notes         String?              @db.Text
+  createdAt     DateTime             @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime             @updatedAt @db.Timestamptz(6)
+  user          User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([status])
   @@index([paymentStatus])
@@ -139,25 +150,26 @@ model Course {
 }
 
 model Group {
-  id        String      @id @default(cuid())
-  name      String
-  courseId  String
-  teacherId String
-  weekDays  WeekDay[]
-  startTime String
-  endTime   String?
-  room      String?
-  startDate DateTime    @db.Date
-  status    GroupStatus @default(ACTIVE)
-  createdAt DateTime    @default(now()) @db.Timestamptz(6)
-  updatedAt DateTime    @updatedAt @db.Timestamptz(6)
-  course    Course      @relation(fields: [courseId], references: [id], onDelete: Restrict)
-  teacher   User        @relation(fields: [teacherId], references: [id], onDelete: Restrict)
-  students  GroupStudent[]
-  lessons   Lesson[]
-  homework  Homework[]
-  messages  Message[]
-  charges   Charge[]
+  id         String         @id @default(cuid())
+  name       String
+  courseId   String
+  teacherId  String
+  weekDays   WeekDay[]
+  startTime  String
+  endTime    String?
+  room       String?
+  startDate  DateTime       @db.Date
+  status     GroupStatus    @default(ACTIVE)
+  createdAt  DateTime       @default(now()) @db.Timestamptz(6)
+  updatedAt  DateTime       @updatedAt @db.Timestamptz(6)
+  course     Course         @relation(fields: [courseId], references: [id], onDelete: Restrict)
+  teacher    User           @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  students   GroupStudent[]
+  lessons    Lesson[]
+  homework   Homework[]
+  messages   Message[]
+  charges    Charge[]
+  trialLeads Lead[]
 
   @@index([courseId])
   @@index([teacherId, status])
@@ -167,10 +179,10 @@ model Group {
 model GroupStudent {
   groupId   String
   studentId String
-  joinedAt  DateTime   @default(now()) @db.Timestamptz(6)
-  leftAt    DateTime?  @db.Timestamptz(6)
-  group     Group      @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  student   User       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  joinedAt  DateTime  @default(now()) @db.Timestamptz(6)
+  leftAt    DateTime? @db.Timestamptz(6)
+  group     Group     @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  student   User      @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
   @@id([groupId, studentId])
   @@index([studentId, leftAt])
@@ -178,13 +190,13 @@ model GroupStudent {
 }
 
 model Lesson {
-  id         String       @id @default(cuid())
-  groupId    String
-  date       DateTime     @db.Date
-  topic      String?
-  createdAt  DateTime     @default(now()) @db.Timestamptz(6)
-  group      Group        @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  attendance Attendance[]
+  id             String          @id @default(cuid())
+  groupId        String
+  date           DateTime        @db.Date
+  topic          String?
+  createdAt      DateTime        @default(now()) @db.Timestamptz(6)
+  group          Group           @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  attendance     Attendance[]
   supportSignups SupportSignup[]
 
   @@unique([groupId, date])
@@ -338,5 +350,27 @@ model LoginAttempt {
 
   @@index([identifierHash, wasSuccessful, createdAt])
   @@index([ipHash, wasSuccessful, createdAt])
+  @@index([createdAt])
+}
+
+model Lead {
+  id           String     @id @default(cuid())
+  fullName     String
+  phone        String
+  course       String?
+  source       String?
+  status       LeadStatus @default(NEW)
+  trialAt      DateTime?  @db.Timestamptz(6)
+  trialGroupId String?
+  notes        String?    @db.Text
+  createdById  String
+  createdAt    DateTime   @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime   @updatedAt @db.Timestamptz(6)
+  trialGroup   Group?     @relation(fields: [trialGroupId], references: [id], onDelete: SetNull)
+  createdBy    User       @relation("LeadCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([status, trialAt])
+  @@index([trialAt])
+  @@index([phone])
   @@index([createdAt])
 }

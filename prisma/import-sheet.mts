@@ -53,7 +53,7 @@ const staffAccounts = [
   { fullName: "Imona SEM", phone: "+998901112235", role: Role.TEACHER, jobTitle: "Ustoz" },
   { fullName: "Ulugbek SEM", phone: "+998901112237", role: Role.TEACHER, jobTitle: "Ustoz" },
   { fullName: "Dilnura SEM", phone: "+998901112238", role: Role.TEACHER, jobTitle: "Ustoz" },
-  { fullName: "Oygul Olibekova", phone: "+998901112239", role: Role.ADMIN, jobTitle: "Operator" },
+  { fullName: "Oygul Olibekova", phone: "+998901112239", role: Role.OPERATOR, jobTitle: "Operator" },
   { fullName: "Lazizbek Almardonov", phone: "+998901112240", role: Role.TEACHER, jobTitle: "Support teacher" },
   { fullName: "Bonu", phone: "+998901112241", role: Role.TEACHER, jobTitle: "Support teacher 2" },
 ];

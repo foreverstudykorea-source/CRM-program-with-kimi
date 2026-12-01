@@ -4,7 +4,7 @@ import { db } from "@/lib/db";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ filename: string }> }) {
   const user = await getCurrentUser();
-  if (!user || user.role === "FINANCE") return Response.json({ error: "Ruxsat yo‘q." }, { status: 403 });
+  if (!user || (user.role !== "ADMIN" && user.role !== "TEACHER" && user.role !== "STUDENT")) return Response.json({ error: "Ruxsat yo‘q." }, { status: 403 });
 
   const { filename } = await params;
   const attachmentUrl = `/api/files/${filename}`;

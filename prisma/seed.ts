@@ -15,6 +15,7 @@ const staff = [
   { fullName: "Madina Yusupova", phone: "+998901112235", role: Role.TEACHER },
   { fullName: "Otabek Nazarov", phone: "+998901112237", role: Role.TEACHER },
   { fullName: "Nargiza Saidova", phone: "+998901112238", role: Role.TEACHER },
+  { fullName: "Oygul Olibekova", phone: "+998901112239", role: Role.OPERATOR },
 ];
 
 const studentNames = [

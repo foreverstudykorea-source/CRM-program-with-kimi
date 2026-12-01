@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "To‘lov kvitansiyasi" };
 export default async function ReceiptPage({ params }: { params: Promise<{ paymentId: string }> }) {
   const { paymentId } = await params;
   const user = await requireUser();
-  if (user.role === "TEACHER") redirect("/");
+  if (user.role !== "STUDENT" && user.role !== "ADMIN" && user.role !== "FINANCE") redirect("/");
   const payment = await db.payment.findUnique({
     where: { id: paymentId },
     include: { student: true, receivedBy: true, charge: { include: { group: { include: { course: true } } } } },

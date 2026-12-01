@@ -1,4 +1,4 @@
-import { BarChart3, BookOpenCheck, CalendarCheck2, ClipboardList, GraduationCap, LayoutDashboard, Mail, ReceiptText, ScrollText, UserRoundCog, UsersRound, WalletCards, type LucideIcon } from "lucide-react";
+import { BarChart3, BookOpenCheck, CalendarCheck2, ClipboardList, GraduationCap, LayoutDashboard, Mail, PhoneCall, ReceiptText, ScrollText, UserRoundCog, UsersRound, WalletCards, type LucideIcon } from "lucide-react";
 import type { Role } from "@/generated/prisma/enums";
 
 export type NavItem = {
@@ -13,6 +13,7 @@ const allRoles: Role[] = ["STUDENT", "TEACHER", "ADMIN", "FINANCE"];
 
 export const navigation: NavItem[] = [
   { label: "Bosh sahifa", href: "/", icon: LayoutDashboard, roles: allRoles, section: "Asosiy" },
+  { label: "Sinov darslari", href: "/leads", icon: PhoneCall, roles: ["OPERATOR", "ADMIN"], section: "Asosiy" },
   { label: "Davomat", href: "/attendance", icon: CalendarCheck2, roles: ["STUDENT", "TEACHER", "ADMIN"], section: "Asosiy" },
   { label: "Uy vazifalari", href: "/homework", icon: BookOpenCheck, roles: ["STUDENT", "TEACHER"], section: "Asosiy" },
   { label: "Xabarlar", href: "/messages", icon: Mail, roles: ["STUDENT", "ADMIN", "FINANCE"], section: "Asosiy" },
@@ -35,14 +36,20 @@ export const roleLabels: Record<Role, string> = {
   TEACHER: "Ustoz",
   ADMIN: "Administrator",
   FINANCE: "Moliya admini",
+  OPERATOR: "Operator",
 };
+
+/** Where each role lands after login or when it opens "/". */
+export function getHomePath(role: Role) {
+  return role === "OPERATOR" ? "/leads" : "/";
+}
 
 export function getNavigation(role: Role, jobTitle?: string | null) {
   return navigation.filter((item) => item.roles.includes(role) && !(role === "TEACHER" && jobTitle && jobTitle !== "Ustoz" && item.href === "/attendance") && !(role === "TEACHER" && jobTitle === "Ustoz" && item.href === "/support"));
 }
 
 export function canAccessPath(role: Role, pathname: string) {
-  if (pathname === "/") return true;
+  if (pathname === "/") return role !== "OPERATOR";
   return navigation.some((item) => item.roles.includes(role) && (pathname === item.href || pathname.startsWith(`${item.href}/`)));
 }
 

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ArrowUpRight, CheckCircle2, Sparkles } from "lucide-react";
 import type { Role } from "@/generated/prisma/enums";
 import { requireUser } from "@/features/auth/session";
@@ -15,10 +16,12 @@ const homeCopy: Record<Role, { eyebrow: string; description: string }> = {
   TEACHER: { eyebrow: "Ustoz kabineti", description: "Guruhlaringizni boshqaring, davomatni oling va uy vazifalarini bir joydan kuzating." },
   ADMIN: { eyebrow: "Boshqaruv markazi", description: "Markazning kundalik jarayonlari, o‘quvchilar va jamoa faoliyatini yagona joydan boshqaring." },
   FINANCE: { eyebrow: "Moliya boshqaruvi", description: "To‘lovlar, oylik hisob-kitoblar va moliyaviy hisobotlarni aniq va qulay boshqaring." },
+  OPERATOR: { eyebrow: "Operator kabineti", description: "Yangi o‘quvchilar bilan suhbatlar va sinov darslari." },
 };
 
 export default async function HomePage() {
   const user = await requireUser();
+  if (user.role === "OPERATOR") redirect("/leads");
   const now = await getServerTime();
   const locale = await getTeacherLocale(user);
   const copy = user.role === "TEACHER" ? { eyebrow: teacherText(locale, "Ustoz kabineti"), description: teacherText(locale, homeCopy.TEACHER.description) } : homeCopy[user.role];
